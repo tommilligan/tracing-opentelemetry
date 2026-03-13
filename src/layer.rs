@@ -1348,6 +1348,56 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_span_names_after_create() {
+        let dynamic_name = "GET http://example.com".to_string();
+        let tracer = TestTracer(Arc::new(Mutex::new(None)));
+        let subscriber = tracing_subscriber::registry().with(layer().with_tracer(tracer.clone()));
+
+        // Set dynamic name after span creation
+        tracing::subscriber::with_default(subscriber, || {
+            use crate::OpenTelemetrySpanExt;
+            let span = tracing::debug_span!("static_name");
+            span.update_name(dynamic_name.clone().into());
+        });
+
+        let recorded_name = tracer
+            .0
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|b| b.builder.name.clone())
+            .unwrap();
+        assert_eq!(recorded_name, dynamic_name.as_str());
+    }
+
+    #[test]
+    fn dynamic_span_names_after_create_with_workaround() {
+        let dynamic_name = "GET http://example.com".to_string();
+        let tracer = TestTracer(Arc::new(Mutex::new(None)));
+        let subscriber = tracing_subscriber::registry().with(layer().with_tracer(tracer.clone()));
+
+        // Set dynamic name after span creation
+        tracing::subscriber::with_default(subscriber, || {
+            use crate::OpenTelemetrySpanExt;
+            let span = tracing::debug_span!("static_name");
+            let _span_guard = span.enter();
+            tracing::Span::current()
+                .context()
+                .span()
+                .update_name(dynamic_name.clone());
+        });
+
+        let recorded_name = tracer
+            .0
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|b| b.builder.name.clone())
+            .unwrap();
+        assert_eq!(recorded_name, dynamic_name.as_str());
+    }
+
+    #[test]
     fn span_kind() {
         let tracer = TestTracer(Arc::new(Mutex::new(None)));
         let subscriber = tracing_subscriber::registry().with(layer().with_tracer(tracer.clone()));
